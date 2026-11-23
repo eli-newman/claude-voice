@@ -697,6 +697,16 @@ def _handle_client(conn: socket.socket) -> None:
             conn.sendall(json.dumps({"ok": True}).encode() + b"\n")
             return
 
+        if op == "skip":
+            _interrupted = True
+            try:
+                sd.stop()
+            except Exception as e:
+                _daemon_log(f"skip: sd.stop failed: {e}")
+            _daemon_log("skip: playback interrupted")
+            conn.sendall(json.dumps({"ok": True}).encode() + b"\n")
+            return
+
         if op in ("mute", "unmute", "toggle"):
             tty_path = req.get("tty_path") or ""
             if not tty_path:
@@ -1031,6 +1041,18 @@ def cmd_unmute() -> None: _cmd_mute_op("unmute")
 def cmd_toggle_voice() -> None: _cmd_mute_op("toggle")
 
 
+def cmd_skip() -> None:
+    """Interrupt whatever the daemon is currently speaking."""
+    if not _daemon_alive():
+        print(f"  {DIM}nothing to skip — daemon not running{RESET}")
+        return
+    resp = _send_to_daemon({"op": "skip"}, timeout=1.0) or {}
+    if resp.get("ok"):
+        print(f"  {GREEN}skipped{RESET}")
+    else:
+        print(f"  {RED}skip failed{RESET}: {resp}")
+
+
 def cmd_clip() -> None:
     """Speak the current macOS clipboard contents.
 
@@ -1089,7 +1111,7 @@ def main():
     SUBCOMMANDS = {
         "setup", "demo", "benchmark", "on", "off",
         "claim", "unclaim", "mute", "unmute", "toggle",
-        "clip",
+        "skip", "clip",
         "daemon-status", "daemon-stop",
     }
     if len(sys.argv) >= 2 and sys.argv[1] in SUBCOMMANDS:
@@ -1104,6 +1126,7 @@ def main():
         elif cmd == "mute":          cmd_mute()
         elif cmd == "unmute":        cmd_unmute()
         elif cmd == "toggle":        cmd_toggle_voice()
+        elif cmd == "skip":          cmd_skip()
         elif cmd == "clip":          cmd_clip()
         elif cmd == "daemon-status": cmd_daemon_status()
         elif cmd == "daemon-stop":   cmd_daemon_stop()
